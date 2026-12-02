@@ -1,0 +1,36 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Node
+node_modules/
+dist/
+build/
+
+# Environment files
+.env
+.env.*
+!.env.example
+!**/.env.example
+
+# macOS and IDEs
+.DS_Store
+.idea/
+.vscode/
+.history/
+*.sublime-workspace
+*.sublime-project
+
+# Local Docker data
+.docker-data/
+docker-data/
+volumes/
+postgres-data/
+pgdata/
+
