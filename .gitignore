@@ -34,3 +34,5 @@ volumes/
 postgres-data/
 pgdata/
 
+backend/storage/
+.ruff_cache/
