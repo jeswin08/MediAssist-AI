@@ -62,6 +62,18 @@ const logs: UsageLogEntry[] = Array.from({ length: 35 }, (_, i) => ({
   flagged: false,
 }));
 export class MockApiClient implements ApiClient {
+  audit = async () => [];
+  exportData = async () => ({
+    profile: current(),
+    reports: await this.getReports(),
+    appointments: await this.listAppointments(),
+  });
+  erase = async () => {
+    const user = current();
+    this.reports.delete(user.id);
+    this.visits.delete(user.id);
+    users.splice(users.indexOf(user), 1);
+  };
   private reports = new Map<string, Report[]>();
   private visits = new Map<string, Appointment[]>();
   private sources: KnowledgeSource[] = departments.map((d) => ({
@@ -70,7 +82,8 @@ export class MockApiClient implements ApiClient {
     publisher: "Sample directory",
     url,
     type: "Web",
-    status: "active",
+    chunk_count: 1,
+    status: "indexed",
   }));
   login = async ({ email }: Credentials) => {
     await wait();
@@ -117,6 +130,12 @@ export class MockApiClient implements ApiClient {
         : [],
       disclaimer: "Sample answer only.",
     };
+  };
+  deleteReport = async (id: string) => {
+    this.reports.set(
+      current().id,
+      (await this.getReports()).filter((r) => r.id !== id),
+    );
   };
   getReports = async () => {
     await wait();
@@ -186,9 +205,13 @@ export class MockApiClient implements ApiClient {
   };
   addSource = async (data: Source) => {
     await wait();
-    const source = { ...record(), ...data, status: "active" };
+    const source = { ...record(), ...data, chunk_count: 1, status: "indexed" };
     this.sources.unshift(source);
     return source;
+  };
+  reindex = async (id: string) => {
+    await wait();
+    return this.sources.find((s) => s.id === id)!;
   };
   deleteSource = async (id: string) => {
     await wait();

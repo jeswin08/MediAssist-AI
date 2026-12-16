@@ -2,10 +2,12 @@ from datetime import date, datetime
 from typing import Literal
 from uuid import UUID, uuid4
 
-from sqlalchemy import DateTime, Enum, ForeignKey, func
+from pgvector.sqlalchemy import Vector
+from sqlalchemy import DateTime, Enum, ForeignKey, Index, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from app.core.config import get_settings
 from app.core.database import Base
 
 
@@ -41,6 +43,7 @@ class Report(Row):
     status: Mapped[Literal["uploaded", "processed", "failed"]] = mapped_column(
         default="uploaded"
     )
+    failure_reason: Mapped[str | None]
     explanation: Mapped[dict[str, object] | None] = mapped_column(JSONB)
 
 
@@ -49,6 +52,9 @@ class Department(Row):
     name: Mapped[str] = mapped_column(unique=True)
     description: Mapped[str]
     keywords: Mapped[str]
+    embedding: Mapped[list[float] | None] = mapped_column(
+        Vector(get_settings().embed_dim)
+    )
     source_title: Mapped[str]
     source_url: Mapped[str]
 
@@ -73,8 +79,11 @@ class KnowledgeSource(Row):
     publisher: Mapped[str]
     url: Mapped[str]
     type: Mapped[str]
-    status: Mapped[str] = mapped_column(default="active")
-    added_by: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
+    status: Mapped[str] = mapped_column(default="pending")
+    stored_path: Mapped[str | None]
+    failure_reason: Mapped[str | None]
+    chunk_count: Mapped[int] = mapped_column(default=0, server_default="0")
+    added_by: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))
 
 
 class UsageLog(Row):
@@ -83,4 +92,37 @@ class UsageLog(Row):
     query_text: Mapped[str]
     confidence: Mapped[str]
     response_ms: Mapped[int]
+    trace: Mapped[dict[str, object] | None] = mapped_column(JSONB)
     flagged: Mapped[bool]
+
+
+class KnowledgeChunk(Base):
+    __tablename__ = "knowledge_chunks"
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    source_id: Mapped[UUID] = mapped_column(
+        ForeignKey("sources.id", ondelete="CASCADE"), index=True
+    )
+    chunk_index: Mapped[int]
+    content: Mapped[str]
+    embedding: Mapped[list[float]] = mapped_column(Vector(get_settings().embed_dim))
+    details: Mapped[dict[str, object]] = mapped_column("metadata", JSONB)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    __table_args__ = (
+        Index(
+            "chunk_cosine",
+            "embedding",
+            postgresql_using="hnsw",
+            postgresql_ops={"embedding": "vector_cosine_ops"},
+        ),
+    )
+
+
+class AuditLog(Row):
+    __tablename__ = "audit_logs"
+    actor: Mapped[UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
+    source_id: Mapped[UUID]
+    action: Mapped[str]

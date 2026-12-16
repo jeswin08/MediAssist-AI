@@ -2,6 +2,7 @@ import type {
   Appointment,
   AuthResponse,
   ChatResponse,
+  Turn,
   Department,
   Draft,
   KnowledgeSource,
@@ -14,11 +15,23 @@ import type {
 import { MockApiClient } from "./mock";
 export type Credentials = { email: string; password: string };
 export interface ApiClient {
+  exportData: () => Promise<unknown>;
+  erase: () => Promise<void>;
+  audit: () => Promise<
+    {
+      id: string;
+      created_at: string;
+      actor: string | null;
+      action: string;
+      source_id: string;
+    }[]
+  >;
   login: (data: Credentials) => Promise<AuthResponse>;
   register: (data: Credentials & { name: string }) => Promise<AuthResponse>;
   me: () => Promise<User>;
-  sendMessage: (message: string) => Promise<ChatResponse>;
+  sendMessage: (message: string, history?: Turn[]) => Promise<ChatResponse>;
   uploadReport: (file: File) => Promise<Report>;
+  deleteReport: (id: string) => Promise<void>;
   getReports: () => Promise<Report[]>;
   getReport: (id: string) => Promise<Report>;
   searchDepartments: (q: string) => Promise<Department[]>;
@@ -27,6 +40,7 @@ export interface ApiClient {
   cancelAppointment: (id: string) => Promise<Appointment>;
   listAppointments: () => Promise<Appointment[]>;
   listSources: () => Promise<KnowledgeSource[]>;
+  reindex: (id: string) => Promise<KnowledgeSource>;
   addSource: (data: Source) => Promise<KnowledgeSource>;
   deleteSource: (id: string) => Promise<void>;
   getUsage: () => Promise<UsageStats>;
@@ -45,7 +59,10 @@ async function request<T>(
 ): Promise<T> {
   const form = data instanceof FormData;
   const response = await fetch(
-    (import.meta.env.VITE_API_URL || "http://localhost:8000") +
+    (import.meta.env.VITE_API_URL || "http://localhost:8000").replace(
+      /\/+$/,
+      "",
+    ) +
       "/api/v1/" +
       path,
     {
@@ -66,15 +83,19 @@ async function request<T>(
   return response.status === 204 ? (undefined as T) : response.json();
 }
 const real: ApiClient = {
+  exportData: () => request("me/export"),
+  erase: () => request("me", undefined, "DELETE"),
+  audit: () => request("admin/audit"),
   login: (d) => request("auth/login", d),
   register: (d) => request("auth/register", d),
   me: () => request("auth/me"),
-  sendMessage: (message) => request("chat", { message }),
+  sendMessage: (message, history) => request("chat", { message, history }),
   uploadReport: (file) => {
     const d = new FormData();
     d.append("file", file);
     return request("reports", d);
   },
+  deleteReport: (id) => request("reports/" + id, undefined, "DELETE"),
   getReports: () => request("reports"),
   getReport: (id) => request("reports/" + id),
   searchDepartments: (q) =>
@@ -84,7 +105,15 @@ const real: ApiClient = {
   cancelAppointment: (id) => request("appointments/" + id + "/cancel", {}),
   listAppointments: () => request("appointments"),
   listSources: () => request("admin/sources"),
-  addSource: (d) => request("admin/sources", d),
+  reindex: (id) => request("admin/sources/" + id + "/reindex", {}),
+  addSource: (d) => {
+    const f = new FormData();
+    f.append("title", d.title);
+    f.append("publisher", d.publisher);
+    if (d.file) f.append("file", d.file);
+    else f.append("url", d.url);
+    return request("admin/sources", f);
+  },
   deleteSource: (id) => request("admin/sources/" + id, undefined, "DELETE"),
   getUsage: () => request("admin/usage/stats"),
   getUsageLog: (p, c) =>

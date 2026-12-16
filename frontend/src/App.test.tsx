@@ -91,3 +91,53 @@ test("draft requires approval", async () => {
   await userEvent.click(button);
   expect(approve).toHaveBeenCalledWith("a");
 });
+
+test("proposal requires review and preserves department", async () => {
+  const create = vi.spyOn(api, "createAppointmentDraft");
+  vi.spyOn(api, "sendMessage").mockResolvedValue({
+    answer: "ENT",
+    route: "appointment_help",
+    citations: [],
+    disclaimer: "Demo",
+    confidence: "grounded",
+    proposed_action: {
+      department: "ENT",
+      department_id: "12",
+      reason: "General visit",
+      status: "draft",
+    },
+  });
+  mount(<Chat />);
+  await userEvent.type(screen.getByLabelText("Question"), "Book ENT{Enter}");
+  const link = await screen.findByRole("link", {
+    name: "Review and create draft",
+  });
+  expect(link.getAttribute("href")).toBe("/app/appointments?department=12");
+  expect(create).not.toHaveBeenCalled();
+});
+test("chat supplies at most six prior turns", async () => {
+  const send = vi
+    .spyOn(api, "sendMessage")
+    .mockResolvedValue({
+      answer: "Answer",
+      citations: [],
+      confidence: "grounded",
+      disclaimer: "Demo",
+    });
+  mount(<Chat />);
+  for (let i = 0; i < 5; i++) {
+    await userEvent.type(
+      screen.getByLabelText("Question"),
+      "Question" + i + "{Enter}",
+    );
+    await screen.findByText("Question" + i);
+  }
+  const turns = send.mock.calls[4][1];
+  expect(turns).toHaveLength(6);
+  expect(turns?.[0].content).toBe("Question1");
+});
+test("unsupported browser hides microphone and speech", () => {
+  mount(<Chat />);
+  expect(screen.queryByLabelText("Dictate question")).toBeNull();
+  expect(screen.queryByLabelText("Read aloud")).toBeNull();
+});

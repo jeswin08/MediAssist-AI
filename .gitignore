@@ -36,3 +36,6 @@ pgdata/
 
 backend/storage/
 .ruff_cache/
+
+backend/vendor/*
+!backend/vendor/.gitkeep

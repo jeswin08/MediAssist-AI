@@ -58,6 +58,8 @@ def seed() -> None:
                         publisher="Sample clinic",
                         url=url,
                         type="Web",
+                        status="failed",
+                        failure_reason="Placeholder only",
                         added_by=user.id,
                     )
                 )

@@ -19,6 +19,7 @@ export default function Care() {
               <Card key={d.id}>
                 <h2 className="font-bold text-xl">{d.name}</h2>
                 <p>{d.description}</p>
+                <small>{d.reason}</small>
                 <a
                   className="underline"
                   href={d.source_url}

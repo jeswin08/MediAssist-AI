@@ -15,7 +15,15 @@ export type Citation = {
   url: string;
   snippet: string;
 };
+export type Turn = { role: "user" | "assistant"; content: string };
 export type ChatResponse = {
+  route?: string | null;
+  proposed_action?: {
+    department_id: string;
+    department: string;
+    reason: string;
+    status: "draft";
+  } | null;
   answer: string;
   citations: Citation[];
   confidence: "grounded" | "insufficient_sources";
@@ -29,15 +37,22 @@ export type ReportRow = {
   unit: string;
   reference_range: string;
   in_range: boolean | null;
+  citations?: Citation[];
   explanation: string;
 };
-export type ReportExplanation = { rows: ReportRow[]; notice: string };
+export type ReportExplanation = {
+  citations?: Citation[];
+  rows: ReportRow[];
+  notice: string;
+};
 export type Report = RecordBase & {
+  failure_reason?: string | null;
   filename: string;
   status: "uploaded" | "processed" | "failed";
   explanation: ReportExplanation | null;
 };
 export type Department = {
+  reason?: string | null;
   id: string;
   name: string;
   description: string;
@@ -56,12 +71,18 @@ export type Appointment = RecordBase &
     status: "draft" | "approved" | "cancelled";
   };
 export type Source = {
+  file?: File;
   title: string;
   publisher: string;
   url: string;
   type: string;
 };
-export type KnowledgeSource = RecordBase & Source & { status: string };
+export type KnowledgeSource = RecordBase &
+  Source & {
+    chunk_count?: number;
+    failure_reason?: string | null;
+    status: string;
+  };
 export type UsageLogEntry = RecordBase &
   Pick<ChatResponse, "confidence"> & {
     query_text: string;
@@ -69,6 +90,15 @@ export type UsageLogEntry = RecordBase &
     flagged: boolean;
   };
 export type UsageStats = {
+  flagged_count?: number;
+  route_counts?: Record<string, number>;
+  node_ms?: Record<string, number>;
+  flagged_answers?: {
+    id: string;
+    created_at: string;
+    route: string;
+    answer: string;
+  }[];
   total_users: number;
   questions_today: number;
   avg_response_ms: number;

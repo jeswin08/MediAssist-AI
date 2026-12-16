@@ -1,11 +1,13 @@
+import { Dictate, ReadAloud } from "../features/chat/Voice";
 import { useEffect, useState, useRef } from "react";
 import { useSubmit } from "../features/chat/hooks";
+import { Link } from "react-router-dom";
 import { Card, Button, Alert, Textarea } from "../components/ui";
 import type { ChatMessage } from "../types";
 export default function Chat() {
   const [history, set] = useState<ChatMessage[]>([]),
     [value, write] = useState(""),
-    send = useSubmit(),
+    send = useSubmit(history),
     end = useRef<HTMLDivElement>(null);
   useEffect(() => end.current?.scrollIntoView?.(), [history, send.status]);
   function submit(message: string) {
@@ -25,8 +27,8 @@ export default function Chat() {
           <div className="space-y-4 py-10">
             <h2 className="text-xl font-bold">What would you like to know?</h2>
             {[
-              "How do I upload a report?",
-              "How do I request an appointment?",
+              "What does hemoglobin measure?",
+              "Prepare an ENT appointment",
             ].map((q) => (
               <div key={q}>
                 <Button variant="secondary" onClick={() => submit(q)}>
@@ -56,6 +58,7 @@ export default function Chat() {
                   )}
                   {reply.answer}
                 </Alert>
+                <ReadAloud text={reply.answer} />{" "}
                 {reply.citations.map((c) => (
                   <details key={c.url}>
                     <summary className="cursor-pointer bg-blue-100 rounded-full w-fit px-3">
@@ -72,7 +75,24 @@ export default function Chat() {
                     </a>
                   </details>
                 ))}
-                <small>{reply.disclaimer}</small>
+                {reply.proposed_action && (
+                  <Card>
+                    <h3>{reply.proposed_action.department} · Proposed visit</h3>
+                    <Link
+                      className="text-teal-800 underline"
+                      to={
+                        "/app/appointments?department=" +
+                        reply.proposed_action.department_id
+                      }
+                      state={{ reason: reply.proposed_action.reason }}
+                    >
+                      Review and create draft
+                    </Link>
+                  </Card>
+                )}
+                <small>
+                  {reply.route} · {reply.disclaimer}
+                </small>
               </>
             )}
           </div>
@@ -107,6 +127,7 @@ export default function Chat() {
           Send
         </Button>
       </div>
+      <Dictate write={write} />
     </Card>
   );
 }

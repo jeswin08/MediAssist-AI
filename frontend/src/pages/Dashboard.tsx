@@ -17,6 +17,7 @@ export default function Dashboard() {
       <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
         {Object.entries({
           "Total users": d.total_users,
+          Flagged: d.flagged_count ?? 0,
           "Questions today": d.questions_today,
           "Average latency": d.avg_response_ms + " ms",
           "Insufficient sources": Math.round(d.insufficient_rate * 100) + "%",
@@ -27,11 +28,40 @@ export default function Dashboard() {
           </Card>
         ))}
       </div>
+      <Card>
+        <h2 className="font-bold">Mean time per node</h2>
+        {Object.entries(d.node_ms ?? {}).map(([key, ms]) => (
+          <p key={key}>
+            {key} · {ms} ms
+          </p>
+        ))}
+      </Card>
+      <Card>
+        <h2 className="font-bold">Flagged answers</h2>
+        {d.flagged_answers?.length
+          ? d.flagged_answers.map((a) => (
+              <div key={a.id}>
+                <small>
+                  {new Date(a.created_at).toLocaleString()} · {a.route}
+                </small>
+                <p>{a.answer}</p>
+              </div>
+            ))
+          : "No flags recorded."}
+      </Card>
       {(["day", "topic"] as const).map((k) => {
-        const data = k === "day" ? d.questions_per_day : d.top_topics;
+        const data =
+          k === "day"
+            ? d.questions_per_day
+            : d.route_counts
+              ? Object.entries(d.route_counts).map(([topic, count]) => ({
+                  topic,
+                  count,
+                }))
+              : d.top_topics;
         return (
           <Card key={k}>
-            <h2>{k === "day" ? "Questions per day" : "Top topics"}</h2>
+            <h2>{k === "day" ? "Questions per day" : "Routes"}</h2>
             {data.length ? (
               <ResponsiveContainer width="100%" height={230}>
                 <BarChart

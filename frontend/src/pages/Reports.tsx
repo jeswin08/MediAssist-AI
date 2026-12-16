@@ -1,11 +1,31 @@
 import { useState } from "react";
 import { useReports, useSubmit } from "../features/reports/hooks";
-import { Button, Results, Card, Alert, Spinner, Table } from "../components/ui";
+import { api } from "../api";
+import { useMutation } from "@tanstack/react-query";
+import {
+  Modal,
+  Button,
+  Results,
+  Card,
+  Alert,
+  Spinner,
+  Table,
+} from "../components/ui";
 import type { Report } from "../types";
 export default function Reports() {
   const list = useReports(),
     send = useSubmit(),
-    [selected, set] = useState<Report>(),
+    [picked, set] = useState<Report>(),
+    selected = list.data?.find((r) => r.id === picked?.id) ?? picked,
+    [confirm, ask] = useState(false),
+    remove = useMutation({
+      mutationFn: api.deleteReport,
+      onSuccess: () => {
+        ask(false);
+        set(undefined);
+        void list.refetch();
+      },
+    }),
     [error, fail] = useState("");
   function upload(file?: File) {
     if (!file || send.isPending) return;
@@ -55,6 +75,24 @@ export default function Reports() {
       {selected && (
         <Card>
           <h2>{selected.filename}</h2>
+          <Button variant="danger" onClick={() => ask(true)}>
+            Delete report
+          </Button>
+          {confirm && (
+            <Modal title="Delete report and file?" close={() => ask(false)}>
+              {remove.error && (
+                <Alert type="error">{remove.error.message}</Alert>
+              )}
+              <Button
+                variant="danger"
+                loading={remove.isPending}
+                onClick={() => remove.mutate(selected.id)}
+              >
+                Confirm deletion
+              </Button>{" "}
+              <Button onClick={() => ask(false)}>Keep</Button>
+            </Modal>
+          )}
           {selected.explanation ? (
             <>
               <Alert>{selected.explanation.notice}</Alert>
@@ -81,13 +119,21 @@ export default function Reports() {
                           ? "Yes"
                           : "No"}
                     </td>
-                    <td>{r.explanation}</td>
+                    <td>
+                      {r.explanation}
+                      {r.citations?.map((c) => (
+                        <details key={c.url}>
+                          <summary>{c.title}</summary>
+                          {c.publisher} · {c.snippet}
+                        </details>
+                      ))}
+                    </td>
                   </tr>
                 ))}
               </Table>
             </>
           ) : (
-            <p>{selected.status} · No explanation available.</p>
+            <p>{selected.failure_reason ?? "Processing report…"}</p>
           )}
         </Card>
       )}
@@ -97,7 +143,7 @@ export default function Reports() {
           {(rows) =>
             rows.map((r) => (
               <Button key={r.id} variant="secondary" onClick={() => set(r)}>
-                {r.filename}
+                {r.filename} · {r.status}
               </Button>
             ))
           }

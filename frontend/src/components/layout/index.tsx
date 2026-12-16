@@ -1,6 +1,7 @@
 import { Link, NavLink, Outlet } from "react-router-dom";
 import {
   Activity,
+  Settings,
   Menu,
   MessagesSquare,
   CalendarDays,
@@ -23,11 +24,13 @@ const patient = [
   ["Reports", "/app/reports", FileText],
   ["Find Care", "/app/find-care", Compass],
   ["Appointments", "/app/appointments", CalendarDays],
+  ["Settings", "/app/settings", Settings],
 ] as const;
 const admin = [
   ["Dashboard", "/admin", LayoutDashboard],
   ["Knowledge Sources", "/admin/sources", Library],
   ["Usage", "/admin/usage", ChartColumn],
+  ["Settings", "/admin/settings", Settings],
 ] as const;
 function Frame({ links }: { links?: typeof patient | typeof admin }) {
   const { user, setSession } = useAuth();

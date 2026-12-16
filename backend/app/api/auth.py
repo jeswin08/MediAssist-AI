@@ -1,3 +1,4 @@
+from hashlib import sha256
 from secrets import token_urlsafe
 
 from fastapi import APIRouter, HTTPException
@@ -6,6 +7,7 @@ from sqlalchemy.exc import IntegrityError
 
 from app import schemas as s
 from app.core.database import DB
+from app.core.protection import failures
 from app.core.security import Current, create_token, hasher, verify
 from app.models import User
 
@@ -38,12 +40,16 @@ def register(data: s.Register, db: DB) -> s.AuthResponse:
 
 @router.post("/login")
 def login(data: s.Credentials, db: DB) -> s.AuthResponse:
+    key = sha256(data.email.lower().encode()).hexdigest()
+    if not failures.check(key, 5, False):
+        raise HTTPException(429, "Please retry in one minute")
     user = db.scalar(select(User).where(User.email == data.email.lower()))
     if (
         not verify(user.hashed_password if user else dummy, data.password)
         or not user
         or not user.is_active
     ):
+        failures.check(key, 5)
         raise HTTPException(401, "Invalid credentials")
     return response(user)
 

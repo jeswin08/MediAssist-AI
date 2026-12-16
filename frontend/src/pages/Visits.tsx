@@ -1,6 +1,6 @@
 import { useToast } from "../hooks/toast";
 import { useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useLocation, useSearchParams } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -34,6 +34,7 @@ const schema = z.object({
   reason: z.string().trim().min(1).max(300),
 });
 export default function Visits() {
+  const location = useLocation();
   const [params] = useSearchParams(),
     deps = useDepartments(),
     visits = useVisits(),
@@ -47,7 +48,10 @@ export default function Visits() {
     reset,
     setFocus,
     formState: { errors },
-  } = useForm({ resolver: zodResolver(schema) });
+  } = useForm({
+    resolver: zodResolver(schema),
+    defaultValues: { reason: location.state?.reason ?? "" },
+  });
   function transition(a: Appointment, action: "Approve" | "Cancel" | "Edit") {
     change.mutate(
       { id: a.id, approve: action === "Approve" },

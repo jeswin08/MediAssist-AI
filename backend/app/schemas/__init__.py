@@ -38,18 +38,33 @@ class AuthResponse(BaseModel):
     user: User
 
 
+class Turn(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str = Field(max_length=4000)
+
+
 class ChatMessage(BaseModel):
+    history: list[Turn] = Field(default_factory=list, max_length=6)
     message: str = Field(min_length=1, max_length=4000, pattern=r"\S")
 
 
 class Citation(BaseModel):
     title: str
     publisher: str
-    url: HttpUrl
+    url: str
     snippet: str
 
 
+class Proposal(BaseModel):
+    department_id: UUID
+    department: str
+    reason: Text
+    status: Literal["draft"] = "draft"
+
+
 class ChatResponse(BaseModel):
+    proposed_action: Proposal | None = None
+    route: str | None = None
     answer: str
     citations: list[Citation]
     confidence: Confidence
@@ -62,6 +77,7 @@ class Record(BaseModel):
 
 
 class ReportRow(BaseModel):
+    citations: list[Citation] = Field(default_factory=list)
     test: str
     value: str
     unit: str
@@ -71,17 +87,20 @@ class ReportRow(BaseModel):
 
 
 class ReportExplanation(BaseModel):
+    citations: list[Citation] = Field(default_factory=list)
     rows: list[ReportRow]
     notice: str
 
 
 class Report(Record):
+    failure_reason: str | None
     filename: str
     status: Literal["uploaded", "processed", "failed"]
     explanation: ReportExplanation | None
 
 
 class Department(BaseModel):
+    reason: str | None = None
     id: UUID
     name: str
     description: str
@@ -119,6 +138,9 @@ class Source(BaseModel):
 
 
 class KnowledgeSource(Source, Record):
+    url: str
+    chunk_count: int
+    failure_reason: str | None
     status: str
 
 
@@ -146,3 +168,13 @@ class UsageStats(BaseModel):
     insufficient_rate: float
     questions_per_day: list[Day]
     top_topics: list[Topic]
+    flagged_count: int
+    route_counts: dict[str, int]
+    node_ms: dict[str, float]
+    flagged_answers: list[dict[str, object]]
+
+
+class Audit(Record):
+    actor: UUID | None
+    source_id: UUID
+    action: str

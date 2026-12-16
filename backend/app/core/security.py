@@ -6,13 +6,14 @@ from uuid import UUID
 import jwt
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError
-from fastapi import Depends, HTTPException
+from fastapi import Depends, HTTPException, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.models import User
 
 from .config import get_settings
 from .database import DB
+from .protection import check_user
 
 settings = get_settings()
 hasher = PasswordHasher()
@@ -38,6 +39,7 @@ def create_token(user: User) -> str:
 
 
 def get_current_user(
+    request: Request,
     db: DB,
     credentials: Annotated[
         HTTPAuthorizationCredentials | None, Depends(HTTPBearer(auto_error=False))
@@ -55,6 +57,7 @@ def get_current_user(
         user = None
     if not user or not user.is_active:
         raise HTTPException(401, "Sign in again")
+    check_user(request, str(user.id))
     return user
 
 

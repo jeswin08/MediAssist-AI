@@ -1,15 +1,29 @@
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Literal
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    File,
+    Form,
+    HTTPException,
+    Query,
+    UploadFile,
+)
 from sqlalchemy import func, select
 
 from app import schemas as s
+from app.core.config import get_settings
 from app.core.database import DB
 from app.core.security import Admin
-from app.models import KnowledgeSource, User
+from app.models import AuditLog, KnowledgeSource, User
 from app.models import UsageLog as Log
+from app.services.documents import store
+from app.services.ingestion import ingest
+from app.services.metrics import monitoring
+from app.services.validation import validate
 
 router = APIRouter(prefix="/admin")
 
@@ -22,10 +36,71 @@ def sources(db: DB, user: Admin) -> list[KnowledgeSource]:
 
 
 @router.post("/sources", response_model=s.KnowledgeSource, status_code=201)
-def add(data: s.Source, db: DB, user: Admin) -> KnowledgeSource:
-    row = KnowledgeSource(added_by=user.id, **data.model_dump(mode="json"))
+def add(
+    db: DB,
+    user: Admin,
+    tasks: BackgroundTasks,
+    title: s.Text = Form(),
+    publisher: s.Text = Form(),
+    url: str = Form(""),
+    file: UploadFile | None = File(None),
+) -> KnowledgeSource:
+    if bool(url) == bool(file):
+        raise HTTPException(422, "Choose a URL or file")
+    path = None
+    if file:
+        ext = Path(file.filename or "").suffix.lower()
+        limit = get_settings().max_upload_mb * 1024**2
+        data = file.file.read(limit + 1)
+        if ext not in (".txt", ".md", ".pdf") or len(data) > limit or not data:
+            raise HTTPException(415, "Invalid document")
+        if (
+            file.content_type
+            not in (
+                {
+                    ".pdf": {"application/pdf"},
+                    ".txt": {"text/plain"},
+                    ".md": {"text/markdown", "text/plain", "application/octet-stream"},
+                }[ext]
+            )
+        ):
+            raise HTTPException(415, "Invalid media type")
+        validate(data, ext)
+        path = store(data, ext)
+        url = "local://uploads/" + path.name
+    else:
+        try:
+            url = str(
+                s.Source(title=title, publisher=publisher, type="Web", url=url).url
+            )
+        except ValueError:
+            raise HTTPException(422, "Invalid URL")
+    row = KnowledgeSource(
+        title=title,
+        publisher=publisher,
+        type="File" if file else "Web",
+        url=url,
+        stored_path=str(path) if path else None,
+        added_by=user.id,
+    )
     db.add(row)
+    db.flush()
+    db.add(AuditLog(actor=user.id, source_id=row.id, action="add"))
     db.commit()
+    tasks.add_task(ingest, row.id)
+    return row
+
+
+@router.post("/sources/{id}/reindex", response_model=s.KnowledgeSource, status_code=202)
+def reindex(id: UUID, db: DB, user: Admin, tasks: BackgroundTasks) -> KnowledgeSource:
+    row = db.get(KnowledgeSource, id)
+    if not row:
+        raise HTTPException(404, "Source not found")
+    row.status = "pending"
+    db.flush()
+    db.add(AuditLog(actor=user.id, source_id=row.id, action="reindex"))
+    db.commit()
+    tasks.add_task(ingest, id)
     return row
 
 
@@ -35,7 +110,11 @@ def delete(id: UUID, db: DB, user: Admin) -> None:
     if not row:
         raise HTTPException(404, "Source not found")
     db.delete(row)
+    db.flush()
+    db.add(AuditLog(actor=user.id, source_id=row.id, action="delete"))
     db.commit()
+    if row.type == "File" and row.stored_path:
+        Path(row.stored_path).unlink(missing_ok=True)
 
 
 @router.get("/usage/log", response_model=list[s.UsageLogEntry])
@@ -84,4 +163,12 @@ def stats(db: DB, user: Admin) -> s.UsageStats:
         insufficient_rate=unsupported / (total or 1),
         questions_per_day=[s.Day(day=d, count=counts.get(d, 0)) for d in days],
         top_topics=[],
+        **monitoring(db),
+    )
+
+
+@router.get("/audit", response_model=list[s.Audit])
+def audit(db: DB, user: Admin) -> list[AuditLog]:
+    return list(
+        db.scalars(select(AuditLog).order_by(AuditLog.created_at.desc()).limit(100))
     )

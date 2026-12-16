@@ -51,6 +51,7 @@ export default function App() {
             </Route>
             <Route element={<ProtectedRoute role="patient" />}>
               <Route element={<PatientLayout />}>
+                {route("/app/settings", "Settings", "Settings")}
                 {route("/app/chat", "Chat", "Assistant")}
                 {route("/app/reports", "Reports", "Reports")}
                 {route("/app/find-care", "Care", "Find Care")}
@@ -59,6 +60,7 @@ export default function App() {
             </Route>
             <Route element={<ProtectedRoute role="admin" />}>
               <Route element={<AdminLayout />}>
+                {route("/admin/settings", "Settings", "Settings")}
                 {route("/admin", "Dashboard", "Dashboard")}
                 {route("/admin/sources", "Sources", "Knowledge Sources")}
                 {route("/admin/usage", "Usage", "Usage")}

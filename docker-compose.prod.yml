@@ -1,0 +1,40 @@
+name: mediassist-demo
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: mediassist
+      POSTGRES_DB: mediassist
+      POSTGRES_PASSWORD: ${DEMO_DB_PASSWORD:?Generate DEMO_DB_PASSWORD in the root .env}
+    volumes:
+      - database:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mediassist -d mediassist"]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+  backend:
+    build: ./backend
+    env_file: ./backend/.env
+    environment:
+      APP_ENV: production
+      DATABASE_URL: postgresql+psycopg://mediassist:${DEMO_DB_PASSWORD}@db:5432/mediassist
+      OLLAMA_BASE_URL: http://host.docker.internal:11434
+      UPLOAD_DIR: /srv/backend/storage/uploads
+      CORS_ORIGINS: '["http://localhost"]'
+      TRUSTED_HOSTS: '["localhost","127.0.0.1"]'
+    volumes:
+      - uploads:/srv/backend/storage
+      - ./data/knowledge:/srv/data/knowledge:ro
+    depends_on:
+      db:
+        condition: service_healthy
+  frontend:
+    build: ./frontend
+    ports: ["127.0.0.1:80:80"]
+    depends_on:
+      backend:
+        condition: service_healthy
+volumes:
+  database:
+  uploads:
